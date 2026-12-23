@@ -268,7 +268,7 @@ section h2.wrap, .section-head h2, .experience h2 { font-size: clamp(2rem, 4vw, 
   .elevation { width: 100%; margin: 0 0 -2.35%; }
   .bank { padding: clamp(36px, 3.6vw, 56px) clamp(24px, 3vw, 56px) clamp(48px, 5vw, 72px); }
   .bank.kotlin { padding-left: min(var(--gutter), 5vw); }
-  .bank.span { grid-column: 2; grid-row: 2; margin-top: 1.4vw; padding-top: clamp(56px, 6vw, 92px); }
+  .bank.span { grid-column: 2; grid-row: 2; }
   .bank.flutter { grid-column: 3; grid-row: 2; }
   .bank dl { grid-template-columns: 1fr 1fr; }
   .study { grid-template-columns: 1fr 2fr; }
