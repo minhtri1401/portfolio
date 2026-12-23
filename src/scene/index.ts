@@ -71,13 +71,24 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality, chips: 
   // A bank's name belongs to the shots that show that bank; in between it sinks out of the way.
   const between = (at: number, from: number, to: number) =>
     THREE.MathUtils.smoothstep(at, from - 0.3, from) * (1 - THREE.MathUtils.smoothstep(at, to, to + 0.3));
-  const signs = (at: number) => {
-    const show = (g: THREE.Group, v: number) => {
+  const raised = new Map<THREE.Group, number>();
+  /** Raises or sinks each name. Returns true while one is still on its way. */
+  const signs = (at: number, dt: number) => {
+    let busy = false;
+    const show = (g: THREE.Group, want: number) => {
+      const was = raised.get(g) ?? want;
+      // A direct flight can change the answer at once; the sign still takes its time
+      let v = dt > 0 ? THREE.MathUtils.damp(was, want, 9, dt) : want;
+      if (Math.abs(v - want) < 0.004) v = want;
+      else busy = true;
+      raised.set(g, v);
       g.visible = v > 0.01;
       g.scale.y = Math.max(v, 0.01);
     };
     show(k.group, Math.max(between(at, rig.narrow ? 0.9 : -1, 1.15), between(at, 5.8, 9)));
     show(f.group, Math.max(rig.narrow ? 0 : between(at, -1, 0.3), between(at, 4.8, 6.3)));
+    show(barges, rig.narrow ? between(at, -1, 0.4) : 0);
+    return busy;
   };
 
   let time = 20;
@@ -87,9 +98,25 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality, chips: 
   let demoted = 0;
   renderer.shadowMap.needsUpdate = true;
 
+  /** Draws everything once, seen or not, so nothing has to be built or uploaded in the middle of a move. */
+  const warm = () => {
+    const kept: [THREE.Object3D, boolean, boolean][] = [];
+    scene.traverse((o) => {
+      kept.push([o, o.visible, o.frustumCulled]);
+      o.visible = true;
+      o.frustumCulled = false;
+    });
+    renderer.render(scene, rig.camera);
+    for (const [o, visible, culled] of kept) {
+      o.visible = visible;
+      o.frustumCulled = culled;
+    }
+  };
+
   return {
     renderer,
     rig,
+    warm,
     resize(w: number, h: number, ratio: number) {
       width = w;
       height = h;
@@ -104,13 +131,12 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality, chips: 
     /** Advances everything and draws once. Returns true while something is still moving. */
     frame(dt: number) {
       const moving = rig.update(dt);
-      signs(rig.at);
-      barges.visible = rig.narrow && rig.at < 0.5;
+      const rising = signs(rig.at, dt);
       const busy = traffic.update(dt, rig.camera, width, height);
       time += dt;
       river.tick(time);
       renderer.render(scene, rig.camera);
-      return moving || busy;
+      return moving || rising || busy;
     },
     /** Steps the picture down when frames run long: resolution first, then the mirrored river. */
     demote() {
@@ -123,6 +149,7 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality, chips: 
         river = buildWater(0);
         scene.add(river.mesh);
       }
+      renderer.render(scene, rig.camera);
       return demoted;
     },
     /** The bridge alone on a clear ground, side on, for the skills section. */

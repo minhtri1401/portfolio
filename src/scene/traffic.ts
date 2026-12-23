@@ -63,7 +63,7 @@ export const PLAY_SECONDS = Object.fromEntries(
 
 export class Traffic {
   group = new THREE.Group();
-  private pool: { root: THREE.Group; body: THREE.MeshStandardMaterial; chip: HTMLElement | null }[] = [];
+  private pool: { root: THREE.Group; body: THREE.MeshStandardMaterial; chip: HTMLElement | null; wide: number }[] = [];
   private active: Message[] = [];
   private clock = -1;
   private point = new THREE.Vector3();
@@ -93,7 +93,7 @@ export class Traffic {
         chip.className = 'chip';
         chips.append(chip);
       }
-      this.pool.push({ root, body, chip });
+      this.pool.push({ root, body, chip, wide: 0 });
     }
   }
 
@@ -112,6 +112,7 @@ export class Traffic {
           p.chip.textContent = msg.label;
           p.chip.dataset.side = msg.side;
           p.chip.classList.remove('is-dropped');
+          p.wide = 0;
         }
       }
       if (p.chip) p.chip.style.visibility = 'hidden';
@@ -132,7 +133,8 @@ export class Traffic {
     let alive = false;
     const boxes: [number, number, number][] = [];
     this.active.forEach((msg, i) => {
-      const { root, chip } = this.pool[i];
+      const p = this.pool[i];
+      const { root, chip } = p;
       const k = msg.keys;
       const t = this.clock;
       if (t < k[k.length - 1][0]) alive = true;
@@ -156,7 +158,7 @@ export class Traffic {
       if (this.point.z > 1 || Math.abs(this.point.x) > 0.98 || Math.abs(this.point.y) > 0.98) return;
       const px = (this.point.x * 0.5 + 0.5) * w;
       let py = (0.5 - this.point.y * 0.5) * h;
-      const cw = chip.offsetWidth;
+      const cw = (p.wide ||= chip.offsetWidth);
       const left = Math.min(Math.max(px, cw / 2 + 10), w - cw / 2 - 10);
       // Keep neighbouring labels from landing on each other
       for (const [bx, by, bw] of boxes) if (Math.abs(left - bx) < (cw + bw) / 2 + 6 && Math.abs(py - by) < 32) py = by - 34;

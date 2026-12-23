@@ -183,7 +183,9 @@ button { font: inherit; color: inherit; }
 .live #scene { transition: opacity .7s; }
 .live.drawn #scene { opacity: 1; }
 .live .stop { min-height: 160vh; min-height: 160svh; }
-.live .shore { height: 45vh; height: 45svh; }
+.live .shore { height: 100vh; height: 100svh; }
+/* The longest flight, through the pylon and round to the far bank, gets the longest scroll */
+.live .flutter { margin-top: 70vh; margin-top: 70svh; }
 .live .chips { display: block; position: absolute; inset: 0; }
 .chip {
   position: absolute; left: 0; top: 0; visibility: hidden; white-space: nowrap;
@@ -284,9 +286,9 @@ section h2.wrap, .section-head h2, .experience h2 { font-size: clamp(2rem, 4vw, 
   .stop { display: block; padding: 0 0 56px; min-height: 0; }
   .still img { position: static; aspect-ratio: 5 / 6; max-height: 70vh; height: auto; }
   .panel { width: auto; margin: -40px 12px 0; }
-  .live .stop { min-height: 0; padding: 78vh 0 0; padding-top: 78svh; }
+  .live .stop { min-height: 0; padding: 108vh 0 0; padding-top: 108svh; }
   .live .panel { margin-top: 0; }
-  .live .shore { height: 70vh; height: 70svh; }
+  .live .shore { height: 115vh; height: 115svh; }
 }
 @media (min-width: 700px) and (max-width: 899px) {
   .panel { max-width: 38rem; margin-inline: auto; }

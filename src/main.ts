@@ -60,6 +60,59 @@ if (!calm.matches) {
   });
 }
 
+/* Links to a section glide there. Wheel, touch, keys or a press anywhere hand the page straight back. */
+type Glide = { link: HTMLAnchorElement; from: number; to: number; seconds: number; start: number; far: boolean };
+let gliding: Glide | undefined;
+let onGlide: (() => void) | undefined;
+
+const landing = (el: Element) => {
+  const y = el.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(root).scrollPaddingTop || '0');
+  return Math.min(Math.max(y, 0), root.scrollHeight - innerHeight);
+};
+const glide = (now: number) => {
+  const g = gliding;
+  if (!g) return;
+  g.start ||= now;
+  const t = Math.min((now - g.start) / 1000 / g.seconds, 1);
+  // Quick to start, long to settle, no jolt at either end
+  const x = t ** 0.8;
+  scrollTo({ top: g.from + (g.to - g.from) * x * x * x * (x * (6 * x - 15) + 10), behavior: 'instant' });
+  if (t < 1) {
+    requestAnimationFrame(glide);
+    return;
+  }
+  gliding = undefined;
+  onGlide?.();
+  // Let the browser finish the navigation itself: exact position, address, history and focus
+  g.link.click();
+};
+const release = () => {
+  if (!gliding) return;
+  gliding = undefined;
+  onGlide?.();
+};
+for (const kind of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+  addEventListener(kind, release, { passive: true, capture: true });
+}
+document.addEventListener('click', (e) => {
+  const link = (e.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
+  // Keyboard presses arrive with no detail: those, and the closing click above, stay instant
+  if (!link || !e.detail || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || calm.matches) return;
+  const target = document.querySelector(link.hash);
+  if (!target) return;
+  e.preventDefault();
+  const to = landing(target);
+  const distance = Math.abs(to - scrollY);
+  if (distance < 2) {
+    link.click();
+    return;
+  }
+  const seconds = Math.min(0.5 + Math.sqrt(distance) * 0.0125, 1.6);
+  gliding = { link, from: scrollY, to, seconds, start: 0, far: distance > innerHeight * 2.5 };
+  onGlide?.();
+  requestAnimationFrame(glide);
+});
+
 /** Which version of the bridge this device gets. `null` keeps the still pictures. */
 function choose(): Quality | null {
   const asked = query.get('quality');
@@ -94,8 +147,8 @@ async function start(quality: Quality) {
   if (anchor && scrollY > 0) scrollBy(0, anchor.getBoundingClientRect().top - before);
 
   const cap = quality === 'full' ? 1.75 : quality === 'mid' ? 1.6 : 1;
-  /** Scroll range over which each view holds still. The camera travels between ranges. */
-  let holds: [number, number][] = [];
+  /** Where each stop is read: the scroll range, and the camera's travel at either end of it. */
+  let reads: { from: number; to: number; enter: number; leave: number; drift: number }[] = [];
   let size = '';
 
   const measure = () => {
@@ -106,30 +159,56 @@ async function start(quality: Quality) {
       size = `${w}x${h}`;
       scene.resize(w, h, Math.min(devicePixelRatio, cap));
     }
-    const settle = innerWidth >= 900 ? 0.55 : 0.74;
-    holds = shots.map((el, i) => {
+    // Beside a panel the view is exact halfway through the read; above one, as the panel arrives
+    const [enter, leave, exact, creep] = innerWidth >= 900 ? [0.3, 0.7, 0.5, 0.13] : [0.82, 0.54, 0.15, 0.06];
+    const { marks } = scene.rig;
+    const ranges = shots.map((el, i) => {
       const box = (el.querySelector('.panel') ?? el).getBoundingClientRect();
       const top = box.top + scrollY;
-      if (i === 0) return [top, top + h * 0.12];
-      if (i === shots.length - 1) return [top + box.height - h * 1.1, Infinity];
-      return [top - h * settle, top + box.height - h * (settle > 0.6 ? 0.3 : 0.45)];
+      if (i === 0) return [0, 0];
+      const end = top + box.height - h * (i === shots.length - 1 ? 0.95 : leave);
+      return i === shots.length - 1 ? [end, end] : [Math.min(top - h * enter, end), end];
+    });
+    // While a stop is read the camera keeps creeping, at a small share of the speed of the flights around it
+    const pace = ranges.map(([, to], i) => i < ranges.length - 1 ? (marks[i + 1] - marks[i]) / (ranges[i + 1][0] - to) : Infinity);
+    reads = ranges.map(([from, to], i) => {
+      const drift = creep * Math.min(pace[i], pace[i - 1] ?? Infinity);
+      const crept = drift * (to - from);
+      return { from, to, enter: marks[i] - crept * exact, leave: marks[i] + crept * (1 - exact), drift };
     });
     aim();
   };
 
+  /** Camera travel for a scroll position. Its rate of change has no steps anywhere on the crossing. */
+  const travel = (y: number) => {
+    let i = 0;
+    while (i < reads.length - 1 && y >= reads[i + 1].from) i++;
+    const a = reads[i];
+    const b = reads[i + 1];
+    if (y <= a.to || !b) return a.enter + a.drift * (y - a.from);
+    // Flight: gather speed, cruise, slow down
+    const span = b.from - a.to;
+    const t = (y - a.to) / span;
+    const ramp = 0.4;
+    const eased = (x: number) => ramp * (x ** 3 - x ** 4 / 2);
+    const cruised = t < ramp ? eased(t / ramp)
+      : t > 1 - ramp ? 1 - ramp - eased((1 - t) / ramp)
+      : ramp / 2 + t - ramp;
+    const crept = span * (a.drift * t + ((b.drift - a.drift) * t * t) / 2);
+    const rest = b.enter - a.leave - (span * (a.drift + b.drift)) / 2;
+    return a.leave + crept + (rest * cruised) / (1 - ramp);
+  };
+
+  let visible = true;
   let current = -1;
   const aim = () => {
-    const y = scrollY;
-    let i = 0;
-    while (i < holds.length - 1 && y >= holds[i + 1][0]) i++;
-    let at = i;
-    if (i < holds.length - 1 && y > holds[i][1]) {
-      const g = Math.min((y - holds[i][1]) / (holds[i + 1][0] - holds[i][1]), 1);
-      at = i + g * g * (3 - 2 * g);
-    }
-    scene.rig.target = at;
-    const near = Math.round(at);
-    if (near !== current) {
+    // During a long glide the camera already flies straight to where the page will land
+    const goal = travel(gliding?.far ? gliding.to : scrollY);
+    if (visible) scene.rig.seek(goal, gliding?.far ? gliding.seconds + 0.25 : undefined);
+    else scene.rig.jump(scene.rig.shotAt(goal));
+    const near = Math.round(scene.rig.shotAt(goal));
+    // Messages wait for the landing
+    if (near !== current && !gliding) {
       current = near;
       const play = shots[near]?.dataset.play as Play | undefined;
       if (play) scene.play(play);
@@ -139,22 +218,27 @@ async function start(quality: Quality) {
 
   let raf = 0;
   let last = 0;
-  let visible = true;
   let slow = 0;
   let counted = 0;
+  let heavy = false;
   const frame = (now: number) => {
     raf = 0;
     if (!visible || document.hidden) return;
     const gap = last ? now - last : 16;
     last = now;
     if (scene.frame(Math.min(gap, 60) / 1000)) wake();
-    else last = 0;
+    else {
+      last = 0;
+      // Resizing the picture costs a frame or two, so it waits until nothing moves
+      if (heavy) scene.demote();
+      heavy = false;
+    }
     // Long frames on real movement: step the picture down
     if (gap > 1 && gap < 400) {
       counted++;
       if (gap > 40) slow++;
       if (counted >= 45) {
-        if (slow > 22 && !query.has('quality')) scene.demote();
+        if (slow > 22 && !query.has('quality')) heavy = true;
         counted = slow = 0;
       }
     }
@@ -177,7 +261,7 @@ async function start(quality: Quality) {
   addEventListener('resize', measure);
   const retreat = () => {
     visible = false;
-    onReplay = undefined;
+    onReplay = onGlide = undefined;
     root.classList.remove('live', 'drawn');
   };
   canvas.addEventListener('webglcontextlost', retreat);
@@ -193,8 +277,11 @@ async function start(quality: Quality) {
     wake();
   };
 
+  onGlide = aim;
   measure();
-  scene.rig.jump(scene.rig.target);
+  scene.rig.jump(scene.rig.shotAt(travel(scrollY)));
+  scene.frame(0);
+  scene.warm();
   scene.frame(0);
   requestAnimationFrame(() => root.classList.add('drawn'));
   wake();
