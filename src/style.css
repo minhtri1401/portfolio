@@ -185,7 +185,7 @@ button { font: inherit; color: inherit; }
 .live .stop { min-height: 160vh; min-height: 160svh; }
 .live .shore { height: 100vh; height: 100svh; }
 /* The longest flight, through the pylon and round to the far bank, gets the longest scroll */
-.live .flutter { margin-top: 70vh; margin-top: 70svh; }
+.live .stop.flutter { margin-top: 70vh; margin-top: 70svh; }
 .live .chips { display: block; position: absolute; inset: 0; }
 .chip {
   position: absolute; left: 0; top: 0; visibility: hidden; white-space: nowrap;
