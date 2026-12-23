@@ -7,8 +7,15 @@
 
 /** macOS counts a notched wheel in lines, held as 16.16 fixed-point numbers, and browsers draw a line as 40 px. */
 const STEPS_PER_PX = 65536 / 40;
-/** How firmly the page follows the wheel: most of the way in 0.1 s, at rest in about 0.25 s. */
-const PULL = 28;
+/**
+ * How firmly the page follows the wheel. One flick of a real mouse packs over 1000 px into 0.1 s and is
+ * followed by half a second of nothing, so the glide has to last long enough to join one flick to the next.
+ */
+const PULL = 8;
+/** macOS speeds a flick up steeply. Movement past this many pixels in one event counts for less. */
+const EASY = 100;
+const REST = 0.35;
+const soften = (d: number) => Math.sign(d) * (Math.min(Math.abs(d), EASY) + Math.max(Math.abs(d) - EASY, 0) * REST);
 
 const whole = (n: number, slack: number) => Math.abs(n - Math.round(n)) <= slack;
 
@@ -79,8 +86,10 @@ export function easeWheel(calm: MediaQueryList, onMove: () => void) {
         return;
       }
       const end = document.documentElement.scrollHeight - innerHeight;
-      const from = active ? to : scrollY;
-      const next = Math.min(Math.max(from + e.deltaY, 0), end);
+      // Turning back answers at once instead of first paying off what is left of the glide
+      const from = active && (to - at) * e.deltaY >= 0 ? to : scrollY;
+      const reach = innerHeight * 1.1;
+      const next = Math.min(Math.max(from + soften(e.deltaY), 0, scrollY - reach), end, scrollY + reach);
       // Also at the ends of the page, where the browser's own bounce would fight the next step
       e.preventDefault();
       to = next;
