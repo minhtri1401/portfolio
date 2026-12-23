@@ -75,6 +75,8 @@ export class Rig {
   at = 0;
   /** Too narrow to show both banks at once. */
   narrow = false;
+  /** How firmly the camera follows. Changing it mid-move is safe. */
+  pull = 9.5;
   private goal = 0;
   private along = 0;
   private speed = 0;
@@ -225,7 +227,7 @@ export class Rig {
 
   update(dt: number) {
     // Critically damped spring, solved exactly so the frame rate does not matter
-    const pull = 9.5;
+    const { pull } = this;
     const gap = this.along - this.goal;
     const push = (this.speed + pull * gap) * dt;
     const fade = Math.exp(-pull * dt);

@@ -1,5 +1,6 @@
 import type { Quality, SceneHandle } from './scene';
 import type { Play } from './scene/traffic';
+import { easeWheel } from './wheel';
 
 const root = document.documentElement;
 const query = new URLSearchParams(location.search);
@@ -64,6 +65,7 @@ if (!calm.matches) {
 type Glide = { link: HTMLAnchorElement; from: number; to: number; seconds: number; start: number; far: boolean };
 let gliding: Glide | undefined;
 let onGlide: (() => void) | undefined;
+const easing = easeWheel(calm, () => onGlide?.());
 
 const landing = (el: Element) => {
   const y = el.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(root).scrollPaddingTop || '0');
@@ -166,8 +168,15 @@ async function start(quality: Quality) {
       const box = (el.querySelector('.panel') ?? el).getBoundingClientRect();
       const top = box.top + scrollY;
       if (i === 0) return [0, 0];
-      const end = top + box.height - h * (i === shots.length - 1 ? 0.95 : leave);
-      return i === shots.length - 1 ? [end, end] : [Math.min(top - h * enter, end), end];
+      if (i === shots.length - 1) return [top + box.height - h * 0.95, top + box.height - h * 0.95];
+      if (innerWidth < 900) {
+        const end = top + box.height - h * leave;
+        return [Math.min(top - h * enter, end), end];
+      }
+      // The read is centred on the panel, and no shorter on a tall screen than on a laptop
+      const middle = top + box.height / 2 - h / 2;
+      const half = Math.max((box.height - (leave - enter) * Math.min(h, 900)) / 2, 40);
+      return [middle - half, middle + half];
     });
     // While a stop is read the camera keeps creeping, at a small share of the speed of the flights around it
     const pace = ranges.map(([, to], i) => i < ranges.length - 1 ? (marks[i + 1] - marks[i]) / (ranges[i + 1][0] - to) : Infinity);
@@ -202,6 +211,8 @@ async function start(quality: Quality) {
   let visible = true;
   let current = -1;
   const aim = () => {
+    // A page that is already eased needs less easing from the camera, or the two add up to lag
+    scene.rig.pull = easing() || gliding ? 22 : 9.5;
     // During a long glide the camera already flies straight to where the page will land
     const goal = travel(gliding?.far ? gliding.to : scrollY);
     if (visible) scene.rig.seek(goal, gliding?.far ? gliding.seconds + 0.25 : undefined);

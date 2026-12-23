@@ -182,10 +182,11 @@ button { font: inherit; color: inherit; }
 .live .still { display: none; }
 .live #scene { transition: opacity .7s; }
 .live.drawn #scene { opacity: 1; }
-.live .stop { min-height: 160vh; min-height: 160svh; }
-.live .shore { height: 100vh; height: 100svh; }
+/* Past a laptop's height the distances stop growing: a wheel notch covers the same pixels on every screen */
+.live .stop { min-height: 160vh; min-height: max(110svh, min(160svh, 1440px)); }
+.live .shore { height: 100vh; height: min(100svh, 900px); }
 /* The longest flight, through the pylon and round to the far bank, gets the longest scroll */
-.live .stop.flutter { margin-top: 70vh; margin-top: 70svh; }
+.live .stop.flutter { margin-top: 70vh; margin-top: min(70svh, 630px); }
 .live .chips { display: block; position: absolute; inset: 0; }
 .chip {
   position: absolute; left: 0; top: 0; visibility: hidden; white-space: nowrap;
